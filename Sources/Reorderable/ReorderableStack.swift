@@ -13,11 +13,24 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
   ///   - onMove: A callback triggered whenever two elements had their positions switched
   ///   - content: A view builder that creates the view for a single element of the list, with an extra boolean parameter indicating whether the user is currently dragging the element.
   ///   -
-  package init(_ data: Data, coordinateSpaceName: String, onMove: @escaping (Int, Int) -> Void, content: @escaping (Data.Element, Bool) -> Content) {
+  package init(
+    _ data: Data,
+    coordinateSpaceName: String,
+    externalCoordinateSpaceName: String? = nil,
+    onMove: @escaping (Int, Int) -> Void,
+    onDragStateChange: @escaping (Bool) -> Void = { _ in },
+    onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    content: @escaping (Data.Element, Bool) -> Content
+  ) {
     self.data = data
     self.dataKeys = Set(data.map(\.id))
     self.coordinateSpaceName = coordinateSpaceName
+    self.externalCoordinateSpaceName = externalCoordinateSpaceName
     self.onMove = onMove
+    self.onDragStateChange = onDragStateChange
+    self.onExternalDragChanged = onExternalDragChanged
+    self.onExternalDragEnded = onExternalDragEnded
     self.content = content
   }
   
@@ -27,11 +40,24 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
   ///   - data: A collection of identifiable data for computing the stack
   ///   - onMove: A callback triggered whenever two elements had their positions switched
   ///   - content: A view builder that creates the view for a single element of the list.
-  package init(_ data: Data, coordinateSpaceName: String, onMove: @escaping (Int, Int) -> Void, @ViewBuilder content: @escaping (Data.Element) -> Content) {
+  package init(
+    _ data: Data,
+    coordinateSpaceName: String,
+    externalCoordinateSpaceName: String? = nil,
+    onMove: @escaping (Int, Int) -> Void,
+    onDragStateChange: @escaping (Bool) -> Void = { _ in },
+    onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    @ViewBuilder content: @escaping (Data.Element) -> Content
+  ) {
     self.data = data
     self.dataKeys = Set(data.map(\.id))
     self.coordinateSpaceName = coordinateSpaceName
+    self.externalCoordinateSpaceName = externalCoordinateSpaceName
     self.onMove = onMove
+    self.onDragStateChange = onDragStateChange
+    self.onExternalDragChanged = onExternalDragChanged
+    self.onExternalDragEnded = onExternalDragEnded
     self.content = { datum, _ in content(datum) }
   }
   
@@ -44,8 +70,12 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
   private let dataKeys: Set<Data.Element.ID>
   
   let onMove: (_ from: Int, _ to: Int) -> Void
+  let onDragStateChange: (_ dragging: Bool) -> Void
+  let onExternalDragChanged: (_ datum: Data.Element, _ drag: DragGesture.Value) -> Void
+  let onExternalDragEnded: (_ datum: Data.Element, _ drag: DragGesture.Value) -> Void
   @ViewBuilder var content: (_ data: Data.Element, _ isDragged: Bool) -> Content
   let coordinateSpaceName: String
+  let externalCoordinateSpaceName: String?
   
   /// Contains the positions of all elements.
   @State private var positions: [Data.Element.ID: Axis.Position] = [:]
@@ -91,9 +121,16 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
         .offset(Axis.asSize(value: offsetFor(id: datum.id)))
         .zIndex(datum.id == dragging || datum.id == pendingDrop ? 10: 0)
         .environment(\.reorderableDragCallback, DragCallbacks(
-          onDrag: { dragCallback($0, $1, datum) },
-          onDrop:  { dropCallback($0, datum)},
+          onDrag: { stackDrag, scrollDrag, externalDrag in
+            dragCallback(stackDrag, scrollDrag, datum)
+            onExternalDragChanged(datum, externalDrag)
+          },
+          onDrop:  { stackDrag, externalDrag in
+            dropCallback(stackDrag, datum)
+            onExternalDragEnded(datum, externalDrag)
+          },
           dragCoordinatesSpaceName: coordinateSpaceName,
+          externalCoordinatesSpaceName: externalCoordinateSpaceName ?? coordinateSpaceName,
           isEnabled: !dragDisabled))
         .onDisappear {
           positions.removeValue(forKey: datum.id)
@@ -238,6 +275,7 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
     if (dragging == nil) {
       dragging = datum.id
       initialIndex = currentIndex
+      onDragStateChange(true)
     }
     
     checkIntersection(position: Axis.project(point: stackDrag.location), dragged: datum.id)
@@ -302,6 +340,7 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
       dragging = nil
       displayOffset = 0
       currentIndex = nil
+      onDragStateChange(false)
     } completion: {
       pendingDrop = nil
     }

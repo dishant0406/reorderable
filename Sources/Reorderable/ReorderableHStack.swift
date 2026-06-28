@@ -14,9 +14,21 @@ public struct ReorderableHStack<Data: RandomAccessCollection, Content: View>: Vi
   ///   - data: A collection of identifiable data for computing the horizontal stack
   ///   - onMove: A callback triggered whenever two elements had their positions switched
   ///   - content: A view builder that creates the view for a single element of the list, with an extra boolean parameter indicating whether the user is currently dragging the element.
-  public init(_ data: Data, onMove: @escaping (Int, Int) -> Void, content: @escaping (Data.Element, Bool) -> Content) {
+  public init(
+    _ data: Data,
+    onMove: @escaping (Int, Int) -> Void,
+    onDragStateChange: @escaping (Bool) -> Void = { _ in },
+    externalCoordinateSpaceName: String? = nil,
+    onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    content: @escaping (Data.Element, Bool) -> Content
+  ) {
     self.data = data
     self.onMove = onMove
+    self.onDragStateChange = onDragStateChange
+    self.externalCoordinateSpaceName = externalCoordinateSpaceName
+    self.onExternalDragChanged = onExternalDragChanged
+    self.onExternalDragEnded = onExternalDragEnded
     self.content = content
   }
   
@@ -26,14 +38,30 @@ public struct ReorderableHStack<Data: RandomAccessCollection, Content: View>: Vi
   ///   - data: A collection of identifiable data for computing the horizontal stack
   ///   - onMove: A callback triggered whenever two elements had their positions switched
   ///   - content: A view builder that creates the view for a single element of the list.
-  public init(_ data: Data, onMove: @escaping (Int, Int) -> Void, @ViewBuilder content: @escaping (Data.Element) -> Content) {
+  public init(
+    _ data: Data,
+    onMove: @escaping (Int, Int) -> Void,
+    onDragStateChange: @escaping (Bool) -> Void = { _ in },
+    externalCoordinateSpaceName: String? = nil,
+    onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
+    @ViewBuilder content: @escaping (Data.Element) -> Content
+  ) {
     self.data = data
     self.onMove = onMove
+    self.onDragStateChange = onDragStateChange
+    self.externalCoordinateSpaceName = externalCoordinateSpaceName
+    self.onExternalDragChanged = onExternalDragChanged
+    self.onExternalDragEnded = onExternalDragEnded
     self.content = { datum, _ in content(datum) }
   }
   
   var data: Data
   let onMove: (_ from: Int, _ to: Int) -> Void
+  let onDragStateChange: (_ dragging: Bool) -> Void
+  let externalCoordinateSpaceName: String?
+  let onExternalDragChanged: (_ datum: Data.Element, _ drag: DragGesture.Value) -> Void
+  let onExternalDragEnded: (_ datum: Data.Element, _ drag: DragGesture.Value) -> Void
   @ViewBuilder var content: (_ data: Data.Element, _ isDragged: Bool) -> Content
   
   /// The coordinate space to use for this stack.
@@ -45,7 +73,15 @@ public struct ReorderableHStack<Data: RandomAccessCollection, Content: View>: Vi
   @_documentation(visibility: internal)
   public var body: some View {
     HStack(spacing: 0) {
-      ReorderableStack<HorizontalContainerAxis, Data, Content>(data, coordinateSpaceName: coordinateSpaceName, onMove: onMove, content: content)
+      ReorderableStack<HorizontalContainerAxis, Data, Content>(
+        data,
+        coordinateSpaceName: coordinateSpaceName,
+        externalCoordinateSpaceName: externalCoordinateSpaceName,
+        onMove: onMove,
+        onDragStateChange: onDragStateChange,
+        onExternalDragChanged: onExternalDragChanged,
+        onExternalDragEnded: onExternalDragEnded,
+        content: content)
     }.coordinateSpace(name: coordinateSpaceName)
   }
 }

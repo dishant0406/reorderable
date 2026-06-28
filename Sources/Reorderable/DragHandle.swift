@@ -2,16 +2,17 @@ import SwiftUI
 
 @available(iOS 18.0, macOS 15.0, *)
 package struct DragCallbacks {
-  let onDrag: (_ stackDrag: DragGesture.Value, _ scrollDrag: DragGesture.Value) -> Void
-  let onDrop: (_ stackDrag: DragGesture.Value) -> Void
+  let onDrag: (_ stackDrag: DragGesture.Value, _ scrollDrag: DragGesture.Value, _ externalDrag: DragGesture.Value) -> Void
+  let onDrop: (_ stackDrag: DragGesture.Value, _ externalDrag: DragGesture.Value) -> Void
 
   let dragCoordinatesSpaceName: String
+  let externalCoordinatesSpaceName: String
   let isEnabled: Bool
 }
 
 @available(iOS 18.0, macOS 15.0, *)
 private struct DragCallbackKey: @preconcurrency EnvironmentKey {
-  @MainActor static let defaultValue: DragCallbacks = .init(onDrag: { _, __ in }, onDrop: { _ in }, dragCoordinatesSpaceName: "", isEnabled: false)
+  @MainActor static let defaultValue: DragCallbacks = .init(onDrag: { _, _, _ in }, onDrop: { _, _ in }, dragCoordinatesSpaceName: "", externalCoordinatesSpaceName: "", isEnabled: false)
 }
 
 @available(iOS 18.0, macOS 15.0, *)
@@ -44,16 +45,24 @@ struct DragHandleViewModifier: ViewModifier {
       }
       .gesture(
         SimultaneousGesture(
-          DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCallbacks.dragCoordinatesSpaceName)),
-          DragGesture(minimumDistance: 0, coordinateSpace: .named(scrollCoordinatesSpaceName)))
+          SimultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCallbacks.dragCoordinatesSpaceName)),
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(scrollCoordinatesSpaceName))),
+          DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCallbacks.externalCoordinatesSpaceName)))
           .onChanged { values in
-            // Putting these here seems to garantee the execution order
-            // which eliminates some of the jiggle.
-            dragCallbacks.onDrag(values.first!, values.second!)
+            guard let stackDrag = values.first?.first,
+                  let scrollDrag = values.first?.second,
+                  let externalDrag = values.second
+            else { return }
+            dragCallbacks.onDrag(stackDrag, scrollDrag, externalDrag)
           }
           .onEnded { values in
-            dragCallbacks.onDrag(values.first!, values.second!)
-            dragCallbacks.onDrop(values.first!)
+            guard let stackDrag = values.first?.first,
+                  let scrollDrag = values.first?.second,
+                  let externalDrag = values.second
+            else { return }
+            dragCallbacks.onDrag(stackDrag, scrollDrag, externalDrag)
+            dragCallbacks.onDrop(stackDrag, externalDrag)
           },
         isEnabled: dragCallbacks.isEnabled && !alreadyHasDragHandle)
       .preference(key: HasDragHandlePreferenceKey.self, value: true)
