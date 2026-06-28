@@ -21,7 +21,7 @@ public struct ReorderableVStack<Data: RandomAccessCollection, Content: View>: Vi
     externalCoordinateSpaceName: String? = nil,
     onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
     onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
-    content: @escaping (Data.Element, Bool) -> Content
+    @ViewBuilder content: @escaping (Data.Element, Bool) -> Content
   ) {
     self.data = data
     self.onMove = onMove

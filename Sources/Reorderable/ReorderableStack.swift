@@ -21,7 +21,7 @@ package struct ReorderableStack<Axis: ContainerAxis, Data: RandomAccessCollectio
     onDragStateChange: @escaping (Bool) -> Void = { _ in },
     onExternalDragChanged: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
     onExternalDragEnded: @escaping (Data.Element, DragGesture.Value) -> Void = { _, _ in },
-    content: @escaping (Data.Element, Bool) -> Content
+    @ViewBuilder content: @escaping (Data.Element, Bool) -> Content
   ) {
     self.data = data
     self.dataKeys = Set(data.map(\.id))
